@@ -1,4 +1,29 @@
 document.addEventListener('DOMContentLoaded', function() {
+  const DEFAULT_HEALTH_SETTINGS = {
+    enabled: true,
+    onlyDuringWork: true,
+    reminders: {
+      water: { enabled: true, interval: 35 },
+      move: { enabled: true, interval: 45 },
+      eyes: { enabled: true, interval: 25 }
+    }
+  };
+  const HEALTH_FACTS = [
+    'A short eye break can make the next stretch of work feel easier.',
+    'Standing up for one minute is often enough to reset your posture.',
+    'Hydration supports attention more than most people realize.',
+    'Tiny healthy pauses usually help you focus longer, not less.'
+  ];
+  const HEALTH_META = {
+    water: { emoji: '💧', label: 'Water', tone: 'water', goal: 6 },
+    move: { emoji: '🧍', label: 'Move', tone: 'move', goal: 4 },
+    eyes: { emoji: '👀', label: 'Eyes', tone: 'eyes', goal: 8 }
+  };
+
+  function applyTheme(theme) {
+    document.documentElement.dataset.theme = theme === 'dark' ? 'dark' : 'light';
+  }
+
   // Views
   const setupView = document.getElementById('setup-view');
   const timerView = document.getElementById('timer-view');
@@ -11,6 +36,9 @@ document.addEventListener('DOMContentLoaded', function() {
   const addSiteButton = document.getElementById('add-site');
   const newSiteInput = document.getElementById('new-site');
   const openOptionsButton = document.getElementById('open-options-btn');
+  const popupThemeToggle = document.getElementById('popup-theme-toggle');
+  const newTaskPriority = document.getElementById('new-task-priority');
+  const newTaskDueTime = document.getElementById('new-task-due-time');
 
   // Displays
   const timeRemainingDisplay = document.getElementById('time-remaining');
@@ -21,6 +49,12 @@ document.addEventListener('DOMContentLoaded', function() {
   const taskList = document.getElementById('task-list');
 
   const dailyCountSpan = document.getElementById('daily-count');
+  const taskProgressSummary = document.getElementById('task-progress-summary');
+  const overviewNextUp = document.getElementById('overview-next-up');
+  const overviewDoneToday = document.getElementById('overview-done-today');
+  const overviewStreak = document.getElementById('overview-streak');
+  const wellnessGrid = document.getElementById('wellness-grid');
+  const wellnessFact = document.getElementById('wellness-fact');
 
   let countdownInterval = null;
 
@@ -33,8 +67,19 @@ document.addEventListener('DOMContentLoaded', function() {
       totalDuration, 
       blockedSites = [],
       pomodoroHistory = {},
-      tasks = []
-    } = await chrome.storage.sync.get(['sessionState', 'endTime', 'totalDuration', 'blockedSites', 'pomodoroHistory', 'tasks']);
+      tasks = [],
+      healthSettings = DEFAULT_HEALTH_SETTINGS,
+      healthLog = {},
+      healthEvents = [],
+      uiTheme = 'light',
+      pomodoroSettings = { workDuration: 25, shortBreakDuration: 5, longBreakDuration: 15, longBreakInterval: 4 },
+      pomodorosCompleted = 0
+    } = await chrome.storage.sync.get(['sessionState', 'endTime', 'totalDuration', 'blockedSites', 'pomodoroHistory', 'tasks', 'healthSettings', 'healthLog', 'healthEvents', 'uiTheme', 'pomodoroSettings', 'pomodorosCompleted']);
+
+    applyTheme(uiTheme);
+    if (popupThemeToggle) {
+      popupThemeToggle.checked = uiTheme === 'dark';
+    }
 
     if (sessionState !== 'IDLE' && endTime && Date.now() < endTime) {
       // Session is active
@@ -56,8 +101,232 @@ document.addEventListener('DOMContentLoaded', function() {
     renderTodoList(tasks);
 
     // Update daily count display from history
-    const todayStr = new Date().toISOString().split('T')[0];
+    const todayStr = getTodayKey();
     dailyCountSpan.textContent = pomodoroHistory[todayStr] || 0;
+    renderWellnessPanel(healthSettings, healthLog[todayStr] || {});
+    wellnessFact.textContent = getHealthStatusMessage(healthLog[todayStr] || {}, healthEvents, pomodoroHistory[todayStr] || 0);
+    await renderOverview(sessionState, endTime, pomodoroSettings, pomodorosCompleted, healthSettings, healthLog, pomodoroHistory);
+  }
+
+  async function renderOverview(sessionState, endTime, pomodoroSettings, pomodorosCompleted, healthSettings, healthLog, pomodoroHistory) {
+    const todayEntry = healthLog[getTodayKey()] || {};
+    const water = normalizeHealthEntry(todayEntry.water);
+    const move = normalizeHealthEntry(todayEntry.move);
+    const eyes = normalizeHealthEntry(todayEntry.eyes);
+    const doneToday = water.done + move.done + eyes.done;
+
+    overviewDoneToday.textContent = `${doneToday} healthy actions`;
+    overviewStreak.textContent = `${calculatePomodoroStreak(pomodoroHistory)} day streak`;
+
+    const alarms = await chrome.alarms.getAll();
+    const healthAlarms = alarms
+      .filter((alarm) => alarm.name.startsWith('health_reminder_'))
+      .sort((a, b) => (a.scheduledTime || 0) - (b.scheduledTime || 0));
+    const nextHealthAlarm = healthAlarms[0];
+
+    if (sessionState === 'WORK' && endTime) {
+      const minutesLeft = Math.max(1, Math.ceil((endTime - Date.now()) / 60000));
+      const nextBreakType = (pomodorosCompleted + 1) % (pomodoroSettings.longBreakInterval || 4) === 0 ? 'Long break' : 'Short break';
+      overviewNextUp.textContent = `${nextBreakType} in ${minutesLeft} min`;
+      return;
+    }
+
+    if (nextHealthAlarm) {
+      const type = nextHealthAlarm.name.replace('health_reminder_', '');
+      overviewNextUp.textContent = `${HEALTH_META[type]?.label || type} in ${formatMinutesUntil(nextHealthAlarm.scheduledTime)}`;
+      return;
+    }
+
+    if (healthSettings.enabled && healthSettings.onlyDuringWork && sessionState !== 'WORK') {
+      overviewNextUp.textContent = 'Start WORK to arm wellness';
+      return;
+    }
+
+    overviewNextUp.textContent = 'Ready for your next focus block';
+  }
+
+  function renderWellnessPanel(healthSettings, todayLog) {
+    if (!wellnessGrid) return;
+
+    const reminders = healthSettings?.reminders || DEFAULT_HEALTH_SETTINGS.reminders;
+    wellnessGrid.innerHTML = Object.entries(HEALTH_META).map(([key, meta]) => {
+      const setting = reminders[key] || DEFAULT_HEALTH_SETTINGS.reminders[key];
+      const entry = normalizeHealthEntry(todayLog[key]);
+      const progress = Math.min(100, Math.round((entry.done / meta.goal) * 100));
+      const compliance = entry.sent > 0 ? Math.round((entry.done / entry.sent) * 100) : 0;
+
+      return `
+        <article class="wellness-card ${meta.tone} ${setting.enabled ? '' : 'is-muted'}">
+          <div class="wellness-card-top">
+            <div class="wellness-title-wrap">
+              <span class="wellness-icon">${meta.emoji}</span>
+              <strong>${meta.label}</strong>
+            </div>
+            <span class="wellness-interval-badge">${setting.enabled ? `${setting.interval}m` : 'Off'}</span>
+          </div>
+          <div class="wellness-progress">
+            <div class="wellness-progress-fill" style="width:${progress}%"></div>
+          </div>
+          <div class="wellness-actions">
+            <button class="wellness-action-btn done" data-health-action="done" data-health-type="${key}" ${setting.enabled ? '' : 'disabled'}>Done</button>
+            <button class="wellness-action-btn skip" data-health-action="skipped" data-health-type="${key}" ${setting.enabled ? '' : 'disabled'}>Skip</button>
+          </div>
+          <div class="wellness-footer">
+            <span class="wellness-count">${entry.done}/${meta.goal}</span>
+            <span class="wellness-follow-through">${compliance}%</span>
+          </div>
+        </article>
+      `;
+    }).join('');
+  }
+
+  function normalizeTask(task = {}) {
+    return {
+      id: task.id || Date.now(),
+      text: task.text || '',
+      completed: !!task.completed,
+      priority: task.priority || 'medium',
+      dueTime: task.dueTime || '',
+      dayKey: task.dayKey || getTodayKey(),
+      overdueNotifiedAt: task.overdueNotifiedAt || null
+    };
+  }
+
+  function getTodayTasks(tasks = []) {
+    const todayKey = getTodayKey();
+    return tasks.map(normalizeTask).filter((task) => task.dayKey === todayKey);
+  }
+
+  function getTaskDueTimestamp(task) {
+    if (!task?.dueTime) {
+      return null;
+    }
+
+    const [year, month, day] = task.dayKey.split('-').map(Number);
+    const [hours, minutes] = task.dueTime.split(':').map(Number);
+    if ([year, month, day, hours, minutes].some((value) => Number.isNaN(value))) {
+      return null;
+    }
+
+    return new Date(year, month - 1, day, hours, minutes, 0, 0).getTime();
+  }
+
+  function isTaskOverdue(task) {
+    const dueTimestamp = getTaskDueTimestamp(task);
+    return !!dueTimestamp && !task.completed && dueTimestamp < Date.now();
+  }
+
+  function getTaskPriorityLabel(priority) {
+    if (priority === 'high') return 'High';
+    if (priority === 'low') return 'Low';
+    return 'Medium';
+  }
+
+  function renderTaskProgress(tasks = []) {
+    const todayTasks = getTodayTasks(tasks);
+    const total = todayTasks.length;
+    const completed = todayTasks.filter((task) => task.completed).length;
+    const percent = total > 0 ? Math.round((completed / total) * 100) : 0;
+    const active = total - completed;
+
+    taskProgressSummary.textContent = `${percent}% done today • ${active} active`;
+  }
+
+  async function handleWellnessAction(type, action) {
+    if (!HEALTH_META[type] || !['done', 'skipped'].includes(action)) {
+      return;
+    }
+
+    chrome.runtime.sendMessage({ type: 'LOG_HEALTH_ACTION', healthType: type, action });
+  }
+
+  function normalizeHealthEntry(entry) {
+    if (!entry || typeof entry !== 'object') {
+      return { sent: 0, done: 0, skipped: 0 };
+    }
+
+    if ('sent' in entry || 'done' in entry || 'skipped' in entry) {
+      return {
+        sent: entry.sent || 0,
+        done: entry.done || 0,
+        skipped: entry.skipped || 0
+      };
+    }
+
+    return {
+      sent: Number(entry) || 0,
+      done: Number(entry) || 0,
+      skipped: 0
+    };
+  }
+
+  function getHealthStatusMessage(todayLog, healthEvents, pomodoroCount) {
+    const water = normalizeHealthEntry(todayLog.water);
+    const move = normalizeHealthEntry(todayLog.move);
+    const eyes = normalizeHealthEntry(todayLog.eyes);
+
+    if (water.done === 0 && move.done === 0 && eyes.done === 0) {
+      return HEALTH_FACTS[pomodoroCount % HEALTH_FACTS.length];
+    }
+
+    if (water.done < 2) {
+      return 'Hydration looks light today. Try finishing the next water reminder to stay sharp.';
+    }
+
+    if (move.skipped > move.done) {
+      return 'Movement breaks are being skipped a lot today. Even 60 seconds can help your posture.';
+    }
+
+    if (eyes.done >= 3) {
+      return 'Nice eye-care rhythm today. Your screen breaks are looking much healthier.';
+    }
+
+    const latestEvent = [...healthEvents].reverse().find((event) => event.action === 'done');
+    if (latestEvent) {
+      return `Latest healthy win: ${HEALTH_META[latestEvent.type].label} completed. Keep the streak going.`;
+    }
+
+    return HEALTH_FACTS[pomodoroCount % HEALTH_FACTS.length];
+  }
+
+  function getTodayKey() {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function formatMinutesUntil(timestamp) {
+    if (!timestamp) {
+      return 'soon';
+    }
+
+    const minutes = Math.max(1, Math.ceil((timestamp - Date.now()) / 60000));
+    return `${minutes} min`;
+  }
+
+  function calculatePomodoroStreak(history = {}) {
+    let streak = 0;
+
+    for (let index = 0; index < 30; index += 1) {
+      const date = new Date();
+      date.setHours(0, 0, 0, 0);
+      date.setDate(date.getDate() - index);
+      const key = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, '0'),
+        String(date.getDate()).padStart(2, '0')
+      ].join('-');
+
+      if ((history[key] || 0) > 0) {
+        streak += 1;
+      } else {
+        break;
+      }
+    }
+
+    return streak;
   }
 
   function startCountdown(endTime, totalDuration) {
@@ -154,7 +423,10 @@ document.addEventListener('DOMContentLoaded', function() {
    */
   function renderTodoList(tasks) {
     taskList.innerHTML = '';
-    if (!tasks || tasks.length === 0) {
+    const todayTasks = getTodayTasks(tasks).sort((a, b) => Number(a.completed) - Number(b.completed));
+    renderTaskProgress(tasks);
+
+    if (!todayTasks || todayTasks.length === 0) {
       const li = document.createElement('li');
       li.textContent = "No tasks yet. Add one!";
       li.classList.add('empty-task-list');
@@ -162,19 +434,35 @@ document.addEventListener('DOMContentLoaded', function() {
       return;
     }
 
-    tasks.forEach(task => {
+    todayTasks.forEach(task => {
       const li = document.createElement('li');
       li.dataset.taskId = task.id;
-      li.classList.toggle('completed', task.completed);
       li.draggable = true; // Make the list item draggable
+      li.classList.toggle('completed', task.completed);
+      if (isTaskOverdue(task)) {
+        li.classList.add('overdue');
+      }
 
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.checked = task.completed;
       checkbox.addEventListener('change', () => handleToggleTask(task.id));
 
+      const content = document.createElement('div');
+      content.className = 'task-content';
+
       const span = document.createElement('span');
       span.textContent = task.text;
+
+      const meta = document.createElement('div');
+      meta.className = 'task-meta';
+      meta.innerHTML = `
+        <span class="task-priority ${task.priority}">${getTaskPriorityLabel(task.priority)}</span>
+        <span>${task.dueTime ? `Due ${task.dueTime}` : 'No due time'}</span>
+        ${isTaskOverdue(task) ? '<span class="task-overdue-badge">Overdue</span>' : ''}
+      `;
+      content.appendChild(span);
+      content.appendChild(meta);
 
       const editInput = document.createElement('input');
       editInput.type = 'text';
@@ -198,7 +486,7 @@ document.addEventListener('DOMContentLoaded', function() {
       taskActions.appendChild(deleteButton);
 
       li.appendChild(checkbox);
-      li.appendChild(span);
+      li.appendChild(content);
       li.appendChild(editInput);
       li.appendChild(taskActions);
       taskList.appendChild(li);
@@ -212,9 +500,19 @@ document.addEventListener('DOMContentLoaded', function() {
     const taskText = newTaskInput.value.trim();
     if (taskText) {
       const { tasks = [] } = await chrome.storage.sync.get('tasks');
-      const newTask = { id: Date.now(), text: taskText, completed: false };
+      const newTask = {
+        id: Date.now(),
+        text: taskText,
+        completed: false,
+        priority: newTaskPriority.value || 'medium',
+        dueTime: newTaskDueTime.value || '',
+        dayKey: getTodayKey(),
+        overdueNotifiedAt: null
+      };
       await chrome.storage.sync.set({ tasks: [...tasks, newTask] });
       newTaskInput.value = '';
+      newTaskDueTime.value = '';
+      newTaskPriority.value = 'medium';
     }
   }
 
@@ -224,7 +522,17 @@ document.addEventListener('DOMContentLoaded', function() {
    */
   async function handleToggleTask(taskId) {
     const { tasks = [] } = await chrome.storage.sync.get('tasks');
-    const newTasks = tasks.map(task => task.id === taskId ? { ...task, completed: !task.completed } : task);
+    const newTasks = tasks.map((task) => {
+      const normalizedTask = normalizeTask(task);
+      if (normalizedTask.id !== taskId) {
+        return normalizedTask;
+      }
+
+      return {
+        ...normalizedTask,
+        completed: !normalizedTask.completed
+      };
+    });
     await chrome.storage.sync.set({ tasks: newTasks });
   }
 
@@ -236,7 +544,7 @@ document.addEventListener('DOMContentLoaded', function() {
   async function handleUpdateTask(taskId, newText) {
     const { tasks = [] } = await chrome.storage.sync.get('tasks');
     const newTasks = tasks.map(task =>
-      task.id === taskId ? { ...task, text: newText } : task
+      normalizeTask(task).id === taskId ? { ...normalizeTask(task), text: newText } : normalizeTask(task)
     );
     await chrome.storage.sync.set({ tasks: newTasks });
   }
@@ -349,8 +657,11 @@ document.addEventListener('DOMContentLoaded', function() {
   async function saveTaskOrder() {
     const orderedTaskIds = [...taskList.querySelectorAll('li')].map(li => parseInt(li.dataset.taskId, 10));
     const { tasks = [] } = await chrome.storage.sync.get('tasks');
-    const taskMap = new Map(tasks.map(task => [task.id, task]));
-    const newTasks = orderedTaskIds.map(id => taskMap.get(id)).filter(Boolean);
+    const normalizedTasks = tasks.map(normalizeTask);
+    const taskMap = new Map(normalizedTasks.map(task => [task.id, task]));
+    const activeOrderedTasks = orderedTaskIds.map(id => taskMap.get(id)).filter(Boolean);
+    const hiddenTasks = normalizedTasks.filter((task) => !orderedTaskIds.includes(task.id));
+    const newTasks = [...activeOrderedTasks, ...hiddenTasks];
 
     await chrome.storage.sync.set({ tasks: newTasks });
   }
@@ -434,6 +745,22 @@ document.addEventListener('DOMContentLoaded', function() {
     chrome.runtime.openOptionsPage();
   });
 
+  popupThemeToggle.addEventListener('change', async () => {
+    const uiTheme = popupThemeToggle.checked ? 'dark' : 'light';
+    applyTheme(uiTheme);
+    await chrome.storage.sync.set({ uiTheme });
+  });
+
+  wellnessGrid.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-health-action]');
+    if (!button) {
+      return;
+    }
+
+    button.disabled = true;
+    await handleWellnessAction(button.dataset.healthType, button.dataset.healthAction);
+  });
+
   // Listen for storage changes from other parts of the extension
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'sync') {
@@ -464,6 +791,14 @@ document.addEventListener('DOMContentLoaded', function() {
     } else {
       // For other changes (e.g., adding/removing sites), just update the UI.
       loadInitialData();
+    }
+
+    if (changes.uiTheme) {
+      const nextTheme = changes.uiTheme.newValue || 'light';
+      applyTheme(nextTheme);
+      if (popupThemeToggle) {
+        popupThemeToggle.checked = nextTheme === 'dark';
+      }
     }
   });
 

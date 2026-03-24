@@ -6,22 +6,215 @@
   <link rel="stylesheet" href="options.css">
 </head>
 <body>
-  <h1>Focus Mode Settings</h1>
+  <div id="save-toast" class="save-toast" aria-live="polite">
+    <span class="save-toast-icon">✓</span>
+    <span id="save-toast-text">Settings saved successfully</span>
+  </div>
+  <h1>Flow Timer Settings</h1>
   <div class="options-container">
     <div class="setting">
-      <label>Manage Blocked Sites</label>
-      <div class="site-add-container">
+      <label>Quick Guide</label>
+      <p class="setting-description">Open a simple walkthrough of Flow Timer, what each section does, and the fastest way to get value from it.</p>
+      <div class="guide-card">
+        <div>
+          <strong>Flow Timer User Guide</strong>
+          <p>Overview, setup steps, productivity workflow, wellness reminders, tasks, and pro tips.</p>
+        </div>
+        <button id="open-guide-btn">Open Guide</button>
+      </div>
+    </div>
+
+    <div class="setting">
+      <label>Appearance</label>
+      <p class="setting-description">Use the same theme for popup and settings.</p>
+      <div class="health-master-toggle theme-toggle-row">
+        <div>
+          <label class="toggle-label" for="theme-toggle">Dark mode</label>
+          <p class="toggle-help">Switch instantly between light and dark.</p>
+        </div>
+        <label class="theme-switch" for="theme-toggle">
+          <input type="checkbox" id="theme-toggle">
+          <span class="theme-switch-slider"></span>
+        </label>
+      </div>
+    </div>
+
+    <div class="setting">
+      <label>Wellness Reminders</label>
+      <p class="setting-description">Gentle reminders for water, movement and eye rest while you work.</p>
+      <div class="notification-status-card">
+        <div>
+          <strong>Notification status</strong>
+          <p id="notification-status-text">Checking notification permission...</p>
+          <div class="notification-debug-grid">
+            <div class="notification-debug-item">
+              <span>Session</span>
+              <strong id="notification-session-status">Checking...</strong>
+            </div>
+            <div class="notification-debug-item">
+              <span>Wellness flow</span>
+              <strong id="notification-reminder-status">Checking...</strong>
+            </div>
+            <div class="notification-debug-item">
+              <span>Next reminder</span>
+              <strong id="notification-next-status">Checking...</strong>
+            </div>
+          </div>
+        </div>
+        <button id="refresh-notification-status-btn" class="secondary-action-btn icon-only-btn" title="Refresh notification status" aria-label="Refresh notification status">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path d="M21 2v6h-6"></path><path d="M3 12a9 9 0 0 1 15.55-5.86L21 8"></path><path d="M3 22v-6h6"></path><path d="M21 12a9 9 0 0 1-15.55 5.86L3 16"></path></svg>
+        </button>
+      </div>
+      <p class="setting-description notification-help">
+        If reminders do not appear, check the status above. Notifications may be disabled in Chrome or your system settings.
+      </p>
+      <div class="health-master-toggle">
+        <label class="toggle-label" for="health-enabled">Enable wellness reminders</label>
+        <input type="checkbox" id="health-enabled">
+      </div>
+      <div class="health-master-toggle">
+        <label class="toggle-label" for="health-only-during-work">Only during focus sessions</label>
+        <input type="checkbox" id="health-only-during-work">
+      </div>
+      <p class="setting-description notification-help">
+        Auto reminders only run while a `WORK` session is active when `Only during focus sessions` is turned on.
+      </p>
+      <div class="health-settings-grid">
+        <div class="health-card water">
+          <div class="health-card-top">
+            <div>
+              <strong>💧 Drink water</strong>
+              <p>Keep your focus fresh and steady.</p>
+            </div>
+            <input type="checkbox" id="health-water-enabled">
+          </div>
+          <div class="health-interval-row">
+            <label for="health-water-interval">Interval (minutes)</label>
+            <input type="number" id="health-water-interval" min="1">
+          </div>
+        </div>
+        <div class="health-card move">
+          <div class="health-card-top">
+            <div>
+              <strong>🧍 Move a little</strong>
+              <p>Quick posture and stretch reset.</p>
+            </div>
+            <input type="checkbox" id="health-move-enabled">
+          </div>
+          <div class="health-interval-row">
+            <label for="health-move-interval">Interval (minutes)</label>
+            <input type="number" id="health-move-interval" min="1">
+          </div>
+        </div>
+        <div class="health-card eyes">
+          <div class="health-card-top">
+            <div>
+              <strong>👀 Rest your eyes</strong>
+              <p>Distance breaks reduce screen strain.</p>
+            </div>
+            <input type="checkbox" id="health-eyes-enabled">
+          </div>
+          <div class="health-interval-row">
+            <label for="health-eyes-interval">Interval (minutes)</label>
+            <input type="number" id="health-eyes-interval" min="1">
+          </div>
+        </div>
+      </div>
+      <div class="setting-actions">
+        <button id="reset-health-settings-btn" class="secondary-action-btn">Reset default</button>
+        <button id="save-health-settings-btn">Save</button>
+      </div>
+      <div class="health-status-strip" id="health-status-strip">
+        <div class="health-status-item">
+          <span>💧 Water</span>
+          <strong id="health-water-status">0 done • 0 skipped</strong>
+        </div>
+        <div class="health-status-item">
+          <span>🧍 Move</span>
+          <strong id="health-move-status">0 done • 0 skipped</strong>
+        </div>
+        <div class="health-status-item">
+          <span>👀 Eyes</span>
+          <strong id="health-eyes-status">0 done • 0 skipped</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting">
+      <label>Weekly Insights</label>
+      <p class="setting-description">A quick look at your focus rhythm and healthy break consistency over the last 7 days.</p>
+      <div class="weekly-insights-grid">
+        <div class="insight-panel">
+          <div class="insight-panel-header">
+            <strong>Pomodoros</strong>
+            <span id="weekly-pomodoro-total">0 this week</span>
+          </div>
+          <div id="weekly-pomodoro-chart" class="weekly-chart"></div>
+        </div>
+        <div class="insight-panel">
+          <div class="insight-panel-header">
+            <strong>Healthy actions</strong>
+            <span id="weekly-health-total">0 done this week</span>
+          </div>
+          <div id="weekly-health-chart" class="weekly-chart"></div>
+        </div>
+      </div>
+      <div class="weekly-health-summary">
+        <div class="weekly-health-card">
+          <span>💧 Water</span>
+          <strong id="weekly-water-summary">0 done</strong>
+        </div>
+        <div class="weekly-health-card">
+          <span>🧍 Move</span>
+          <strong id="weekly-move-summary">0 done</strong>
+        </div>
+        <div class="weekly-health-card">
+          <span>👀 Eyes</span>
+          <strong id="weekly-eyes-summary">0 done</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="setting">
+      <label>✓ Today Tasks</label>
+      <p class="setting-description">Manage the same task list shown in the popup.</p>
+      <div class="task-settings-summary">
+        <strong id="settings-task-completion">0% completed today</strong>
+        <span id="settings-task-count">0 active tasks</span>
+      </div>
+      <div class="task-settings-form">
+        <input type="text" id="settings-new-task-input" placeholder="Add a new task...">
+        <div class="task-settings-meta">
+          <select id="settings-task-priority">
+            <option value="high">High priority</option>
+            <option value="medium" selected>Medium priority</option>
+            <option value="low">Low priority</option>
+          </select>
+          <input type="time" id="settings-task-due-time">
+        </div>
+        <div class="task-settings-actions">
+          <button id="settings-add-task-btn">Add</button>
+        </div>
+      </div>
+      <ul id="settings-task-list"></ul>
+    </div>
+
+    <div class="setting">
+      <label>◎ Manage Blocked Sites</label>
+      <div class="site-form-card">
         <input type="text" id="new-site" placeholder="e.g., abc.com">
-        <button id="add-site">Add Site</button>
+        <div class="task-settings-actions">
+          <button id="add-site">Add</button>
+        </div>
       </div>
       <ul id="blocked-sites-list"></ul>
     </div>
 
     <div class="setting">
-      <label>Whitelist (Sites that are never blocked)</label>
+      <label>☆ Whitelist (Sites that are never blocked)</label>
       <div class="site-add-container">
         <input type="text" id="whitelist-site-input" placeholder="e.g., docs.google.com">
-        <button id="add-whitelist-site-btn">Add to Whitelist</button>
+        <button id="add-whitelist-site-btn">Add</button>
       </div>
       <ul id="whitelisted-sites-list"></ul>
     </div>
@@ -46,6 +239,10 @@
           <input type="number" id="long-break-interval" min="1">
         </div>
       </div>
+      <div class="setting-actions">
+        <button id="reset-pomodoro-settings-btn" class="secondary-action-btn">Reset default</button>
+        <button id="save-pomodoro-settings-btn">Save</button>
+      </div>
     </div>
 
     <div class="setting">
@@ -64,7 +261,9 @@
         <button id="upload-sound-btn">Upload Sound</button>
         <input type="file" id="sound-file-input" accept="audio/*" class="hidden">
         <span id="custom-sound-name">No custom sound uploaded.</span>
-        <button id="remove-custom-sound-btn" class="hidden">Remove</button>
+        <button id="remove-custom-sound-btn" class="hidden icon-only-btn" title="Remove custom sound" aria-label="Remove custom sound">
+          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>
+        </button>
       </div>
     </div>
 

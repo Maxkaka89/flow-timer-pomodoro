@@ -8,7 +8,11 @@
 <body>
   <div class="container">
     <div class="header">
-      <h1>Focus Mode</h1>
+      <h1>Flow Timer</h1>
+      <label class="popup-theme-toggle" title="Dark mode">
+        <input type="checkbox" id="popup-theme-toggle">
+        <span class="popup-theme-toggle-slider"></span>
+      </label>
       <button id="open-options-btn" title="Settings">
         <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06-.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg>
       </button>
@@ -34,18 +38,56 @@
     </div>
 
     <div id="stats-view">
-      <p><span class="stats-icon">🍅</span> Today's Pomodoros: <span id="daily-count">0</span></p>
+      <p><span class="stats-icon">🍅</span> <span id="daily-count">0</span> pomodoros today</p>
+    </div>
+
+    <div id="overview-view">
+      <div class="overview-card">
+        <span class="overview-label">Next up</span>
+        <strong id="overview-next-up">Checking...</strong>
+      </div>
+      <div class="overview-card">
+        <span class="overview-label">Done today</span>
+        <strong id="overview-done-today">0 healthy actions</strong>
+      </div>
+      <div class="overview-card">
+        <span class="overview-label">Streak</span>
+        <strong id="overview-streak">0 days</strong>
+      </div>
+    </div>
+
+    <div id="wellness-view">
+      <div class="section-heading">
+        <h3><span class="title-icon">✦</span> Wellness Flow</h3>
+        <span class="section-note">Quick check-ins</span>
+      </div>
+      <div class="wellness-grid" id="wellness-grid"></div>
+      <div class="wellness-fact-card">
+        <span class="wellness-fact-icon">✦</span>
+        <p id="wellness-fact">A short eye break can make the next stretch of work feel easier.</p>
+      </div>
     </div>
 
     <hr class="separator">
 
     <div id="todo-section">
       <div class="todo-header">
-        <h3>Today's Tasks</h3>
+        <h3><span class="title-icon">✓</span> Today's Tasks</h3>
+        <span id="task-progress-summary" class="section-note">0% done today</span>
       </div>
-      <div class="todo-add-container">
+      <div class="task-form-card">
         <input type="text" id="new-task-input" placeholder="Add a new task...">
-        <button id="add-task-btn" title="Add Task">+</button>
+        <div class="task-form-meta">
+          <select id="new-task-priority" aria-label="Task priority">
+            <option value="high">High priority</option>
+            <option value="medium" selected>Medium priority</option>
+            <option value="low">Low priority</option>
+          </select>
+          <input type="time" id="new-task-due-time" aria-label="Task due time">
+        </div>
+        <div class="task-form-actions">
+          <button id="add-task-btn" title="Add Task">Add</button>
+        </div>
       </div>
       <ul id="task-list">
         <!-- Tasks will be rendered here by JavaScript -->
@@ -54,9 +96,18 @@
 
     <hr class="separator">
 
-    <input type="text" id="new-site" placeholder="e.g., abc.com">
-    <button id="add-site">Add blocked websites</button>
-    <ul id="blocked-sites-list"></ul>
+    <div id="blocked-sites-section">
+      <div class="todo-header">
+        <h3><span class="title-icon">◎</span> Manage Blocked Sites</h3>
+      </div>
+      <div class="site-form-card popup-site-add-container">
+        <input type="text" id="new-site" placeholder="e.g., abc.com">
+        <div class="task-form-actions">
+          <button id="add-site">Add</button>
+        </div>
+      </div>
+      <ul id="blocked-sites-list"></ul>
+    </div>
   </div>
   <script src="popup.js"></script>
 </body>

@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Flow Timer - Pomodoro",
-  "version": "1.0",
+  "version": "2.0",
+  "version_name": "2.0",
   "description": "Master your focus with Flow Timer, a powerful Pomodoro Timer. Take control of your time and find your flow.",
 
   "permissions": [
